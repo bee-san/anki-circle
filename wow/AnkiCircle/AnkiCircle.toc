@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: Anki Circle
+## Notes: Study Anki's typed-reading cards. Click the circle, or type /anki.
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## SavedVariables: AnkiCircleDB
+
+Cards.lua
+Kana.lua
+Reading.lua
+Session.lua
+UI.lua
