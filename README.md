@@ -49,7 +49,7 @@ $env:PYTHONPATH = "$env:LOCALAPPDATA\Programs\Anki\app_packages"
 python -m unittest discover tests
 ```
 
-GitHub runs them on every pull request (`.github/workflows/tests.yml`), with Anki's packages from `pip install anki`.
+GitHub runs them on every pull request (`.github/workflows/tests.yml`), with the packages of the newest [JSchoreels Anki](https://github.com/JSchoreels/anki) release.
 
 `test_bridge.py` uses a scratch collection. `test_lua.py` runs the addon against a small stand-in for WoW's frames (`tests/wow_mock.lua`), which checks behaviour but not looks.
 
