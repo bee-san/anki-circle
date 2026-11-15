@@ -79,15 +79,24 @@ function Session:check(typed, now, serverTime)
   return self.result
 end
 
--- Hard (2) or Easy (4) instead of Good, for a right answer.
+-- Turns over a card from an untyped deck. Nothing is typed: setGrade gives its grade.
+function Session:turn(now, serverTime)
+  self.result = { untyped = true, expected = (self.card.accepted or {})[1] or "" }
+  self.taken = now - self.shownAt
+  self.answeredAt = serverTime
+end
+
+-- Hard (2) or Easy (4) instead of Good, for a right answer. Any grade for a
+-- card that was turned over.
 function Session:setGrade(ease)
-  if self.result and self.result.correct then self.grade = ease end
+  if self.result and (self.result.correct or self.result.untyped) then self.grade = ease end
 end
 
 -- Keeps the answer for Anki. Again brings a card back after its learning step,
--- if that's before Anki's day ends.
+-- if that's before Anki's day ends. A card turned over and not yet graded has
+-- no answer to keep.
 function Session:commit(now, serverTime)
-  if not (self.card and self.result) then return end
+  if not (self.card and self.result and self.grade) then return end
   local card = self.card
   local lastAt = tonumber(self.db.lastAt) or 0
   local at = math.max(lastAt + 1, self.answeredAt * 1000)

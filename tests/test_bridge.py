@@ -111,11 +111,11 @@ class Bridge(unittest.TestCase):
         self.col.add_note(note, self.deck)
         return note.cards()[0].id
 
-    def exported(self, ack=0):
+    def exported(self, ack=0, decks=None, untyped=()):
         import lupa.lua51 as lupa
 
-        decks = bridge.tidepool_decks(self.tidepool)
-        count = bridge.export(self.col, decks, self.addon, ack)
+        decks = decks or bridge.tidepool_decks(self.tidepool)
+        count = bridge.export(self.col, decks, self.addon, ack, untyped=untyped)
         lua = lupa.LuaRuntime(unpack_returned_tuples=True)
         lua.execute((self.addon / "Cards.lua").read_text(encoding="utf-8"))
         return count, lua.globals().AnkiCircleData
@@ -151,6 +151,15 @@ class Bridge(unittest.TestCase):
         self.assertEqual([second.accepted[i] for i in (1, 2, 3)], ["ひとびと", "にんにん", "じんじん"])
         self.assertEqual(second.definition, "people")
         self.assertIsNone(second.audio)
+
+    def test_marks_the_cards_of_untyped_decks(self):
+        note = self.col.new_note(self.col.models.by_name("kiku_typed"))
+        note["Expression"], note["ExpressionReading"] = "結果", "けっか"
+        self.col.add_note(note, self.col.decks.id("Type::Student"))
+        _, data = self.exported(decks=["Type::Clannad", "Type::Student"], untyped=("Type::Student",))
+        cards = [data.cards[i] for i in (1, 2, 3)]
+        self.assertEqual([(card.expression, card.untyped) for card in cards],
+                         [("調べる", None), ("人々", None), ("結果", True)])
 
     def test_leaves_undo_and_the_current_deck_as_they_were(self):
         other = self.col.decks.id("Other")

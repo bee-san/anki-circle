@@ -268,6 +268,19 @@ local function buildWindow()
   f.easy:SetPoint("LEFT", f.hard, "RIGHT", 4, 0)
   f.next = button(f, "Next")
   f.next:SetPoint("BOTTOMRIGHT", -8, 3)
+  -- For a card from an untyped deck: turn it over, then grade it.
+  f.show = button(f, "Show answer", 110)
+  f.show:SetPoint("BOTTOMRIGHT", -8, 3)
+  f.grades = {}
+  for ease, label in ipairs(GRADES) do
+    local grade = button(f, label, 90)
+    if ease == 1 then
+      grade:SetPoint("BOTTOMLEFT", 6, 3)
+    else
+      grade:SetPoint("LEFT", f.grades[ease - 1], "RIGHT", 4, 0)
+    end
+    f.grades[ease] = grade
+  end
   return f
 end
 
@@ -275,10 +288,20 @@ end
 
 local function hideAll(f)
   for _, region in ipairs({ f.expression, f.hint, f.box, f.row, f.pitch, f.play, f.diffBox, f.divider,
-    f.scroll, f.message, f.dontKnow, f.check, f.hard, f.easy, f.next }) do
+    f.scroll, f.message, f.dontKnow, f.check, f.hard, f.easy, f.next, f.show }) do
     region:Hide()
   end
+  for _, grade in ipairs(f.grades) do grade:Hide() end
   f.result:SetText("")
+end
+
+-- The box keeps the keyboard, unseen, so its keys still work.
+local function keysOnly(f)
+  f.box:SetText("")
+  f.box:SetAlpha(0)
+  f.box:EnableMouse(false)
+  f.box:Show()
+  f.box:SetFocus()
 end
 
 local function showMessage(f, message)
@@ -301,6 +324,11 @@ local function showFront(f, card)
   end
   f.box:ClearAllPoints()
   f.box:SetPoint("CENTER", f.Inset, "CENTER", 0, -50)
+  if card.untyped then
+    keysOnly(f)
+    f.show:Show()
+    return
+  end
   f.box:SetAlpha(1)
   f.box:EnableMouse(true)
   f.box:SetText("")
@@ -356,7 +384,7 @@ end
 local function showBack(f, card)
   local result = session.result
   hideAll(f)
-  showGrade(f)
+  if not result.untyped then showGrade(f) end
   f.counts:SetText(countsLine())
   f.expression:ClearAllPoints()
   f.expression:SetPoint("TOP", f.Inset, "TOP", 0, -14)
@@ -379,7 +407,7 @@ local function showBack(f, card)
   end
 
   local above = f.row
-  if not result.correct then
+  if not (result.correct or result.untyped) then
     f.typed:SetText(result.typed == "" and DIM .. "—|r" or parts(result.typedParts, "|cffe8e8e8", WRONG))
     f.expected:SetText(parts(result.expectedParts, DIM, GOLD))
     f.diffBox:ClearAllPoints()
@@ -395,17 +423,16 @@ local function showBack(f, card)
   f.scroll:SetPoint("BOTTOMRIGHT", f.Inset, "BOTTOMRIGHT", -28, 8)
   fillScroll(f, card)
 
-  -- The box keeps the keyboard, unseen.
-  f.box:SetText("")
-  f.box:SetAlpha(0)
-  f.box:EnableMouse(false)
-  f.box:Show()
-  f.box:SetFocus()
-  if result.correct then
-    f.hard:Show()
-    f.easy:Show()
+  keysOnly(f)
+  if result.untyped then
+    for _, grade in ipairs(f.grades) do grade:Show() end
+  else
+    if result.correct then
+      f.hard:Show()
+      f.easy:Show()
+    end
+    f.next:Show()
   end
-  f.next:Show()
   playAudio(card)
 end
 
@@ -450,23 +477,50 @@ local function setGrade(ease)
   if session.result then showGrade(window) end
 end
 
+-- A card from an untyped deck: Enter or Space turns it over, then 1 to 4 grade
+-- it and move on, and Enter or Space is Good, as in Anki.
+local function turn()
+  if not session.card or session.result then return end
+  session:turn(GetTime(), GetServerTime())
+  showBack(window, session.card)
+end
+
+local function grade(ease)
+  session:setGrade(ease)
+  nextCard()
+end
+
 local function wire(f)
   local box = f.box
   box:SetScript("OnTextChanged", function(self, userInput)
     local current = self:GetText()
-    f.placeholder:SetShown(current == "" and not session.result)
-    if userInput and not session.result then
+    local typing = not session.result and not (session.card and session.card.untyped)
+    f.placeholder:SetShown(current == "" and typing)
+    if userInput and typing then
       local converted = Kana.toKana(current, false)
       if converted ~= current then self:SetText(converted) end
     end
   end)
   box:SetScript("OnEnterPressed", function()
-    if session.result then nextCard() else check(false) end
+    local result = session.result
+    if not result then
+      if session.card and session.card.untyped then turn() else check(false) end
+    elseif result.untyped then
+      grade(3)
+    else
+      nextCard()
+    end
   end)
   box:SetScript("OnChar", function(self, char)
-    if not session.result then return end
+    local result = session.result
+    if not (result or (session.card and session.card.untyped)) then return end
     self:SetText("")
-    if char == "1" or char == "2" then
+    if not result then
+      if char == " " then turn() end
+    elseif result.untyped then
+      local ease = char == " " and 3 or tonumber(char)
+      if GRADES[ease] then grade(ease) end
+    elseif char == "1" or char == "2" then
       nextCard()
     elseif char == "4" then
       setGrade(4)
@@ -479,6 +533,10 @@ local function wire(f)
   f.hard:SetScript("OnClick", function() setGrade(2) end)
   f.easy:SetScript("OnClick", function() setGrade(4) end)
   f.next:SetScript("OnClick", nextCard)
+  f.show:SetScript("OnClick", turn)
+  for ease, gradeButton in ipairs(f.grades) do
+    gradeButton:SetScript("OnClick", function() grade(ease) end)
+  end
   f:SetScript("OnShow", function()
     if session.card and session.result then
       showBack(f, session.card)
