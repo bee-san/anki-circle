@@ -124,6 +124,20 @@ AnkiCircleData = {
 """
 
 
+UNTYPED = """
+AnkiCircleData = {
+  ack = "0", dayEnds = 1794450000,
+  cards = {
+    { id = "201", last = "0", kind = "review", untyped = true, expression = "結果", reading = "けっか",
+      accepted = { "けっか" }, definition = "result", audio = "b.ogg" },
+    { id = "202", last = "0", kind = "learning", untyped = true, expression = "結局", reading = "けっきょく",
+      accepted = { "けっきょく" }, again = 90 },
+    { id = "203", last = "0", kind = "new", expression = "人", reading = "ひと", accepted = { "ひと" } },
+  },
+}
+"""
+
+
 class Session(unittest.TestCase):
     def setUp(self):
         self.lua, ns = load(LOGIC)
@@ -183,13 +197,28 @@ class Session(unittest.TestCase):
         session.commit(session, 5, 1794449950)
         self.assertEqual(session.left(session), 1)
 
+    def test_an_untyped_card_is_turned_over_and_graded_by_hand(self):
+        self.lua.execute(UNTYPED)
+        session = self.session()
+        session.show(session, session.next(session, 10), 10)
+        session.turn(session, 13, 1794400000)
+        session.commit(session, 14, 1794400001)
+        self.assertEqual(listed(self.db.answers), [], "turned over but not graded: no answer yet")
+        self.assertEqual(session.card.id, "201")
+        session.setGrade(session, 2)
+        session.commit(session, 15, 1794400002)
+        self.assertEqual(listed(self.db.answers), ["201:2:1794400000000:3000:0"])
+
 
 class Interface(unittest.TestCase):
     """UI.lua against a stand-in for WoW: it runs, and the keys and buttons do what they say."""
 
     def setUp(self):
+        self.start(CARDS)
+
+    def start(self, cards):
         self.lua, _ = load([], mock=True)
-        self.lua.execute(CARDS)
+        self.lua.execute(cards)
         ns = self.lua.table()
         for name in LOGIC + ["UI.lua"]:
             self.lua.eval(f"assert(loadfile([[{ADDON / name}]]))")("AnkiCircle", ns)
@@ -252,6 +281,41 @@ class Interface(unittest.TestCase):
         self.assertFalse(self.window.shown)
         self.assertEqual(len(listed(self.g.AnkiCircleDB.answers)), 1)
         self.assertEqual(self.g.AnkiCircleButton.count.text, 2)
+
+    def test_an_untyped_card_is_turned_over_and_graded_by_hand(self):
+        self.start(UNTYPED)
+        self.click(self.g.AnkiCircleButton)
+        self.assertEqual(self.window.expression.text, "結果")
+        self.assertTrue(self.window.show.shown)
+        self.assertFalse(self.window.check.shown)
+        self.assertFalse(self.window.row.shown, "the reading waits")
+        self.assertTrue(self.lua.eval("Mock.focus == AnkiCircleWindow.box"), "the unseen box has the keyboard")
+        self.g.Mock.type(self.box, "ka")
+        self.assertEqual(self.box.text, "ka", "nothing is typed here, so nothing turns into kana")
+
+        self.box.scripts.OnChar(self.box, " ")
+        self.assertEqual(self.window.reading.text, "けっか")
+        self.assertEqual(self.window.result.text, "")
+        self.assertFalse(self.window.diffBox.shown)
+        self.assertFalse(self.window.next.shown)
+        self.assertTrue(self.window.grades[2].shown)
+        self.assertEqual(listed(self.g.Mock.sounds), ["Interface\\AddOns\\AnkiCircle\\Audio\\b.ogg"])
+
+        # Closed before a grade: nothing goes to Anki, and the card is there on opening again.
+        self.box.scripts.OnEscapePressed(self.box)
+        self.assertEqual(listed(self.g.AnkiCircleDB.answers), [])
+        self.click(self.g.AnkiCircleButton)
+        self.assertEqual(self.window.reading.text, "けっか")
+        self.box.scripts.OnChar(self.box, "2")
+        self.assertTrue(listed(self.g.AnkiCircleDB.answers)[0].startswith("201:2:"))
+        self.assertEqual(self.window.expression.text, "結局")
+
+        self.box.scripts.OnEnterPressed(self.box)
+        self.click(self.window.grades[1])
+        self.assertTrue(listed(self.g.AnkiCircleDB.answers)[1].startswith("202:1:"))
+        self.assertEqual(self.window.expression.text, "人")
+        self.assertTrue(self.window.check.shown, "a card from a typed deck still has its box")
+        self.assertFalse(self.window.show.shown)
 
     def test_says_what_to_do_without_cards(self):
         lua, _ = load([], mock=True)

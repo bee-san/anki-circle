@@ -14,6 +14,7 @@ WoW's addons can't reach anything outside the game, so the game and Anki swap fi
 Details:
 
 - **Decks** come from Tidepool's settings (`default_decks` in `%LOCALAPPDATA%\Tidepool\tidepool.db`, read-only).
+- **Untyped decks** come from the Typed add-on's settings (`untyped_decks`). Their cards have no reading box: you turn them over and grade them yourself.
 - **A card reviewed somewhere else** after it went to WoW (in Anki, on your phone, at Tidepool's block page) keeps that review, and the WoW answer is left out. Anki says so in a tooltip.
 - **Again** brings a card back in WoW after its learning step, as Anki would.
 - **Undo** in Anki is untouched. Reading the queue selects each deck in turn, and those steps are merged into your last one.
@@ -27,6 +28,7 @@ Details:
 - **Keys:** Enter checks the answer and moves to the next card. After the reveal, 1 and 2 also move on, and 4 makes a right answer Easy. Esc closes the window.
 - **Grades:** right is Good and wrong is Again. Hard and Easy change a right answer until you move on. **Don't know** counts as wrong.
 - **Reveal:** what you typed against the closest accepted reading, the reading, pitch, audio (it plays at once, and ♪ plays it again), definition, sentence with the word highlighted, translation and frequency.
+- **A card from an untyped deck:** Enter or Space turns it over, then 1 to 4 grade it (Again, Hard, Good, Easy) and move on, and Enter or Space is Good, as in Anki. Closed before a grade, it's there again next time.
 - **The circle** shows how many cards are left. Hover for new, learning and review counts, drag to move it, click it or type `/anki` to open the cards.
 
 ## Install
@@ -46,6 +48,8 @@ pip install lupa
 $env:PYTHONPATH = "$env:LOCALAPPDATA\Programs\Anki\app_packages"
 python -m unittest discover tests
 ```
+
+GitHub runs them on every pull request (`.github/workflows/tests.yml`), with the packages of the newest [JSchoreels Anki](https://github.com/JSchoreels/anki) release.
 
 `test_bridge.py` uses a scratch collection. `test_lua.py` runs the addon against a small stand-in for WoW's frames (`tests/wow_mock.lua`), which checks behaviour but not looks.
 

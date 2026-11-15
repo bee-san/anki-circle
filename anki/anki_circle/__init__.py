@@ -2,7 +2,8 @@
 
 Keeps the WoW addon's Cards.lua up to date with Tidepool's decks, and gives
 Anki the answers WoW saves. Every few seconds it looks at WoW's
-SavedVariables and at the collection; see bridge.py for the files.
+SavedVariables and at the collection; see bridge.py for the files. The decks
+the Typed add-on shows untyped are untyped in WoW too.
 """
 import json
 import os
@@ -23,6 +24,12 @@ STATE = Path(__file__).parent / "user_files" / "state.json"
 
 def _tidepool_database():
     return Path(os.environ.get("LOCALAPPDATA", "")) / "Tidepool" / "tidepool.db"
+
+
+def _untyped_decks():
+    """The decks the Typed add-on shows without the type box. None without that add-on."""
+    config = mw.addonManager.getConfig("typed") or {}
+    return tuple(config.get("untyped_decks", ()))
 
 
 class Circle:
@@ -120,14 +127,15 @@ class Circle:
         except Exception as error:  # Tidepool missing, or its database busy
             decks, problem = [], f"Tidepool’s decks couldn’t be read ({error}). Open Tidepool once, then /reload."
         addon = wow / "Interface" / "AddOns" / "AnkiCircle"
-        made_from = (mw.col.mod, mw.col.sched.today, tuple(decks), problem, self.ack())
+        untyped = _untyped_decks()
+        made_from = (mw.col.mod, mw.col.sched.today, tuple(decks), problem, self.ack(), untyped)
         if not force and made_from == self.exported and (addon / "Cards.lua").exists():
             return
         # Building the queue selects each deck, which would reset a review in progress.
         if not force and mw.state == "review":
             return
-        bridge.export(mw.col, decks, addon, self.ack(), problem)
-        self.exported = (mw.col.mod, mw.col.sched.today, tuple(decks), problem, self.ack())
+        bridge.export(mw.col, decks, addon, self.ack(), problem, untyped)
+        self.exported = (mw.col.mod, mw.col.sched.today, tuple(decks), problem, self.ack(), untyped)
 
 
 circle = Circle()

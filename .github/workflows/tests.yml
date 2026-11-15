@@ -1,0 +1,30 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      # The tests need the Anki this add-on runs in: the JSchoreels fork, whose
+      # Python packages go on the path. PyPI's anki has no get_scheduling_states.
+      - name: Get Anki
+        run: |
+          gh release download --repo JSchoreels/anki --pattern '*-portable-linux-x86_64.tar.zst' --output "$RUNNER_TEMP/anki.tar.zst"
+          mkdir "$RUNNER_TEMP/anki"
+          tar --zstd -xf "$RUNNER_TEMP/anki.tar.zst" -C "$RUNNER_TEMP/anki"
+          collection="$(find "$RUNNER_TEMP/anki" -path '*/anki/collection.py*' | head -n 1)"
+          echo "Anki's packages: $(dirname "$(dirname "$collection")")"
+          echo "PYTHONPATH=$(dirname "$(dirname "$collection")")" >> "$GITHUB_ENV"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # lupa runs the addon's Lua on Lua 5.1.
+      - run: pip install lupa
+      - run: python -m unittest discover tests

@@ -97,7 +97,7 @@ def _shown(field):
     return field.replace("|", "||")
 
 
-def _card(col, queued, media):
+def _card(col, queued, media, untyped):
     card = col.get_card(queued.card.id)
     note = card.note()
     if note.note_type()["name"] != NOTE_TYPE or card.template()["name"] != CARD_TYPE:
@@ -133,6 +133,7 @@ def _card(col, queued, media):
         "frequency": _shown(text.text_from_html(field("Frequency"))),
         "audio": audio,
         "again": _again_seconds(queued.states),
+        "untyped": col.decks.name(card.odid or card.did) in untyped or None,
     }, audio
 
 
@@ -147,10 +148,11 @@ def _deck_problem(missing, chosen):
     return f"{names} aren’t in Anki. Pick their new names in Tidepool’s settings."
 
 
-def export(col, deck_names, addon_folder, ack, problem=None):
+def export(col, deck_names, addon_folder, ack, problem=None, untyped=()):
     """Writes the queue of deck_names to Cards.lua in the WoW addon, with the
     sound files it plays. ack is the newest answer already given to Anki,
-    which the addon then forgets. Returns the number of cards written."""
+    which the addon then forgets. A card whose deck is in untyped is turned
+    over and graded by hand, not typed. Returns the number of cards written."""
     addon_folder = Path(addon_folder)
     audio_folder = addon_folder / "Audio"
     media = Path(col.media.dir())
@@ -165,7 +167,7 @@ def export(col, deck_names, addon_folder, ack, problem=None):
 
     cards, sounds = [], set()
     for queued in _queue(col, deck_ids):
-        card, audio = _card(col, queued, media)
+        card, audio = _card(col, queued, media, untyped)
         if card:
             cards.append(card)
         if audio:
